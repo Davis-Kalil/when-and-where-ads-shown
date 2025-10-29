@@ -1,0 +1,1662 @@
+{
+  "name": "When and Where Ads Shown (testing)",
+  "nodes": [
+    {
+      "parameters": {
+        "documentId": "REDACTED",
+        "sheetName": {
+          "__rl": true,
+          "value": 1593958947,
+          "mode": "list",
+          "cachedResultName": "REDACTED",
+          "cachedResultUrl": "REDACTED"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3568,
+        1344
+      ],
+      "id": "REDACTED",
+      "name": "When + where ads shown puller",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REDACTED",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code node: extract canonical city names and attach DMA + customerId + campaignId\n\n// From \"Just DMA\"\nconst dmaItems = $items('Extract DMA Records');\nconst dmaId = dmaItems?.[0]?.json?.id ?? null;\nconst customerId = dmaItems?.[0]?.json?.customerId ?? null;\n\n// From \"GeoID Name Puller\" (campaignId)\nconst campaignId = $('Join Geo ID Data with Campaigns').first()?.json?.campaignId ?? null;\n\nconst items = $input.all();\nconst out = [];\nconst seen = new Set();\n\nfor (const item of items) {\n  const suggestions = item.json?.REDACTED_TOKEN ?? [];\n  for (const s of suggestions) {\n    const gt = s.geoTargetConstant || {};\n    if (gt.targetType === 'City' && gt.canonicalName) {\n      const key = gt.canonicalName;\n      if (!seen.has(key)) {\n        seen.add(key);\n        out.push({\n          json: {\n            dmaId,                              // from \"Just DMA\"\n            customerId,                         // from \"Just DMA\"\n            campaignId,                         // from \"GeoID Name Puller\"\n            canonicalName: gt.canonicalName,    // e.g. \"Lubbock,Texas,United States\"\n            id: gt.id,                          // city geo id\n            name: gt.name                       // city short name\n          }\n        });\n      }\n    }\n  }\n}\n\nreturn out;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        592
+      ],
+      "id": "REDACTED",
+      "name": "County From DMA"
+    },
+    {
+      "parameters": {
+        "url": "=REDACTED_MAPS_GEOCODE_URLss={{ $json.addressEncoded }}&key=REDACTED_MAPS_KEY",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2320,
+        960
+      ],
+      "id": "REDACTED",
+      "name": "Sub County City1"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        2768,
+        1056
+      ],
+      "id": "REDACTED",
+      "name": "Merge2"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o",
+          "mode": "list",
+          "cachedResultName": "REDACTED"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        3296,
+        1280
+      ],
+      "id": "REDACTED",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "REDACTED",
+          "name": "OpenAi Voolt Account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1264,
+        896
+      ],
+      "id": "REDACTED",
+      "name": "Daily Run Trigger"
+    },
+    {
+      "parameters": {
+        "documentId": "REDACTED",
+        "sheetName": {
+          "__rl": true,
+          "value": 1560078339,
+          "mode": "list",
+          "cachedResultName": "REDACTED",
+          "cachedResultUrl": "REDACTED"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1040,
+        592
+      ],
+      "id": "REDACTED",
+      "name": "Fetch Campaign ID List (Sheet)",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REDACTED",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=REDACTED_GOOGLEADS_ENDPOINT\n{{ $json['Account ID'] }}/googleAds:search",
+        "authentication": "REDACTED_TOKEN",
+        "nodeCredentialType": "googleAdsOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "developer-token",
+              "value": "REDACTED_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "login-customer-id",
+              "value": "REDACTED_NUMERIC_ID"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"query\": \"SELECT campaign_criterion.type, campaign_criterion.display_name, campaign_criterion.location.geo_target_constant, campaign_criterion.proximity.geo_point.latitude_in_micro_degrees, campaign_criterion.proximity.radius, campaign_criterion.proximity.address.street_address, campaign.id, customer.id FROM campaign_criterion WHERE campaign.id = '{{ $json['Campaign ID'] }}'\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -816,
+        592
+      ],
+      "id": "REDACTED",
+      "name": "Fetch Campaign Targeting Criteria",
+      "credentials": {
+        "googleAdsOAuth2Api": {
+          "id": "REDACTED",
+          "name": "Google Ads account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const grouped = {};\n\nfor (const item of items) {\n  const results = item.json.results || [];\n\n  for (const res of results) {\n    const customerId = res.customer?.id;\n    const campaignId = res.campaign?.id;\n    const criterion = res.campaignCriterion || {};\n    const type = criterion.type;\n\n    if (!customerId || !campaignId || !type) continue;\n\n    // Skip non-location types\n    if (type !== 'LOCATION' && type !== 'PROXIMITY') continue;\n\n    // Unique key per campaign\n    const key = `${customerId}_${campaignId}`;\n\n    if (!grouped[key]) {\n      grouped[key] = {\n        customerId,\n        campaignId,\n        criteria: []\n      };\n    }\n\n    if (type === 'LOCATION') {\n      grouped[key].criteria.push({\n        type: 'LOCATION',\n        geoTargetConstant: criterion.location?.geoTargetConstant || null\n      });\n    }\n\n    if (type === 'PROXIMITY') {\n      grouped[key].criteria.push({\n        type: 'PROXIMITY',\n        REDACTED_TOKEN: criterion.proximity?.geoPoint?.REDACTED_TOKEN || null,\n        radius: criterion.proximity?.radius || null,\n        streetAddress: criterion.proximity?.address?.streetAddress || null\n      });\n    }\n  }\n}\n\n// Return in n8n format\nreturn Object.values(grouped).map(group => ({ json: group }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -592,
+        592
+      ],
+      "id": "REDACTED",
+      "name": "Group Targeting Criteria by Campaign"
+    },
+    {
+      "parameters": {
+        "jsCode": "const output = [];\nconst FAKE_RADIUS_ID = 'REDACTED_NUMERIC_ID';\n\nfor (const item of items) {\n  const criteria = item.json.criteria || [];\n  const customerId = item.json.customerId;\n  const campaignId = item.json.campaignId;\n\n  for (const c of criteria) {\n    if (c.type === 'LOCATION' && c.geoTargetConstant) {\n      const id = c.geoTargetConstant.split('/')[1];\n      output.push({\n        json: {\n          geoId: id,\n          customerId,\n          campaignId\n        }\n      });\n    } else if (c.type === 'PROXIMITY') {\n      output.push({\n        json: {\n          geoId: FAKE_RADIUS_ID,\n          customerId,\n          campaignId\n        }\n      });\n    }\n  }\n}\n\nreturn output;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -368,
+        496
+      ],
+      "id": "REDACTED",
+      "name": "Extract Geo IDs (Location + Radius)"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=REDACTED_GOOGLEADS_ENDPOINT\n",
+        "authentication": "REDACTED_TOKEN",
+        "nodeCredentialType": "googleAdsOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "developer-token",
+              "value": "REDACTED_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "login-customer-id",
+              "value": "REDACTED_NUMERIC_ID"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"query\": \"SELECT geo_target_constant.resource_name, geo_target_constant.name, geo_target_constant.canonical_name, geo_target_constant.country_code, geo_target_constant.target_type FROM geo_target_constant WHERE geo_target_constant.resource_name = 'geoTargetConstants/{{$json.geoId}}'\"\n}\n",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -144,
+        432
+      ],
+      "id": "REDACTED",
+      "name": "Fetch GeoTarget Details (Ads API)",
+      "credentials": {
+        "googleAdsOAuth2Api": {
+          "id": "REDACTED",
+          "name": "Google Ads account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        80,
+        496
+      ],
+      "id": "REDACTED",
+      "name": "Merge Location Data Streams"
+    },
+    {
+      "parameters": {
+        "jsCode": "const grouped = {};\n\nfor (const item of items) {\n  const campaignId = item.json.campaignId;\n  const location = item.json.results?.[0]?.geoTargetConstant?.canonicalName;\n\n  if (!grouped[campaignId]) {\n    grouped[campaignId] = {\n      campaignId,\n      customerId: item.json.customerId,\n      locations: []\n    };\n  }\n\n  if (location) {\n    grouped[campaignId].locations.push(location);\n  }\n}\n\nreturn Object.values(grouped).map(group => ({ json: group }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        304,
+        496
+      ],
+      "id": "REDACTED",
+      "name": "Format Canonical Location Names"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => {\n  const criteria = item.json.criteria || [];\n\n  // Filter out LOCATION type entries\n  const filtered = criteria.filter(c => c.type !== 'LOCATION');\n\n  return {\n    json: {\n      customerId: item.json.customerId,\n      campaignId: item.json.campaignId,\n      criteria: filtered.length > 0 ? filtered : ['no radius']\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -48,
+        768
+      ],
+      "id": "REDACTED",
+      "name": "Extract Radius Targeting Info"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        528,
+        592
+      ],
+      "id": "REDACTED",
+      "name": "Combine Radius + Location Targets"
+    },
+    {
+      "parameters": {
+        "jsCode": "const output = [];\n\nfor (const item of items) {\n  const { campaignId, customerId } = item.json;\n\n  const targeting = [];\n\n  // Handle locations\n  let rawLocations = item.json.locations || [];\n  if (Array.isArray(rawLocations)) {\n    rawLocations.forEach(loc => {\n      const clean = loc.replace(/^\\d+\\s*:\\s*/, '').trim();\n      if (clean && clean !== '[empty array]') {\n        targeting.push(`📍 ${clean}`);\n      }\n    });\n  }\n\n  // Handle radius (criteria)\n  const rawCriteria = item.json.criteria || [];\n  for (const c of rawCriteria) {\n    if (typeof c === 'object' && c.type === 'PROXIMITY') {\n      const miles = c.radius || '?';\n      const address = c.streetAddress || 'Unknown location';\n      targeting.push(`📏 Radius: ${miles}mi around ${address}`);\n    }\n  }\n\n  output.push({\n    json: {\n      campaignId,\n      customerId,\n      targeting: targeting.length ? targeting : [\"No locations or radius targeting\"]\n    }\n  });\n}\n\nreturn output;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        752,
+        592
+      ],
+      "id": "REDACTED",
+      "name": "Format Unified Targeting Summary"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.all().map(item => item.json);\nconst out = [];\n\nfor (const campaign of data) {\n  const matches = campaign.targeting.filter(t => {\n    return /County/i.test(t);  // keep only County\n  });\n\n  if (matches.length > 0) {\n    out.push({\n      json: {\n        campaignId: campaign.campaignId,\n        customerId: campaign.customerId,\n        targeting: matches\n      }\n    });\n  }\n}\n\nreturn out;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        592
+      ],
+      "id": "REDACTED",
+      "name": "Filter County-Level Targets"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pull from specific nodes instead of just $input\nconst groupedCampaigns = $('Extract Geo IDs (Location + Radius)').all().map(item => item.json);\nconst targetedCounties = $('Filter County-Level Targets').all().map(item => item.json);\n\n// Build allowed keys\nconst allowedKeys = new Set(\n  targetedCounties.map(c => `${c.campaignId}_${c.customerId}`)\n);\n\n// Filter grouped campaigns by allowed keys\nconst filtered = groupedCampaigns.filter(g =>\n  allowedKeys.has(`${g.campaignId}_${g.customerId}`)\n);\n\n// Group geoIds per campaign+customer\nconst mergedMap = {};\nfor (const g of filtered) {\n  const key = `${g.campaignId}_${g.customerId}`;\n  if (!mergedMap[key]) {\n    mergedMap[key] = {\n      campaignId: g.campaignId,\n      customerId: g.customerId,\n      geoIds: []\n    };\n  }\n  // ✅ Only include if geoId exists AND is not REDACTED_NUMERIC_ID\n  if (g.geoId && g.geoId !== \"REDACTED_NUMERIC_ID\") {\n    mergedMap[key].geoIds.push(g.geoId);\n  }\n}\n\n// Convert back to array for n8n\nreturn Object.values(mergedMap).map(m => ({ json: m }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        592
+      ],
+      "id": "REDACTED",
+      "name": "Map County Targets to Geo IDs"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=REDACTED_GOOGLEADS_ENDPOINT $json.customerId }}/googleAds:search",
+        "authentication": "REDACTED_TOKEN",
+        "nodeCredentialType": "googleAdsOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "developer-token",
+              "value": "REDACTED_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "login-customer-id",
+              "value": "REDACTED_NUMERIC_ID"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"query\":\"SELECT geo_target_constant.id, geo_target_constant.name, geo_target_constant.target_type, geo_target_constant.canonical_name FROM geo_target_constant WHERE geo_target_constant.id IN ({{ $json.geoIds }})\"}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1424,
+        592
+      ],
+      "id": "REDACTED",
+      "name": "Fetch Sub-Cities Within County",
+      "credentials": {
+        "googleAdsOAuth2Api": {
+          "id": "REDACTED",
+          "name": "Google Ads account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Collect all incoming items (API response)\nconst data = $input.all().map(item => item.json);\n\n// Get campaign/customer mapping from \"Map County Targets to Geo IDs\" node\nconst countyNodes = $('Map County Targets to Geo IDs').all().map(item => item.json);\n\n// Build lookup map: geoId -> { campaignId, customerId }\nconst geoIdMap = {};\nfor (const c of countyNodes) {\n  for (const g of c.geoIds) {\n    geoIdMap[String(g)] = {\n      campaignId: c.campaignId,\n      customerId: c.customerId\n    };\n  }\n}\n\n// Flatten results and join with campaign/customer IDs\nconst output = [];\nfor (const block of data) {\n  if (block.results) {\n    for (const r of block.results) {\n      if (r.geoTargetConstant) {\n        const geoId = String(r.geoTargetConstant.id);\n        const mapping = geoIdMap[geoId] || {};\n        \n        output.push({\n          json: {\n            id: geoId,\n            canonicalName: r.geoTargetConstant.canonicalName,\n            targetType: r.geoTargetConstant.targetType,\n            campaignId: mapping.campaignId || null,\n            customerId: mapping.customerId || null\n          }\n        });\n      }\n    }\n  }\n}\n\nreturn output;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1648,
+        592
+      ],
+      "id": "REDACTED",
+      "name": "Join Geo ID Data with Campaigns"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get all incoming items\nconst items = $input.all();\n\n// Flatten into one array of objects\nconst allData = items.map(item => item.json).flat();\n\n// Filter only County records\nconst counties = allData.filter(obj => obj.targetType === \"County\");\n\n// Return with extra countyName field\nreturn counties.map(c => {\n  // canonicalName looks like \"Cobb County,Georgia,United States\"\n  const countyName = c.canonicalName.split(\",\")[0].trim(); \n  return {\n    json: {\n      ...c,\n      countyName, // e.g. \"Cobb County\"\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1872,
+        400
+      ],
+      "id": "REDACTED",
+      "name": "Extract County Records"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get all incoming items\nconst items = $input.all();\n\n// Flatten into one array of objects, carrying a campaignId alongside each row.\n// If the row itself has campaignId, use it; otherwise fall back to the parent item's campaignId.\nconst allData = items.flatMap(item => {\n  const j = item.json;\n  const parentCampaignId = j?.campaignId ?? null;\n\n  if (Array.isArray(j)) {\n    return j.map(obj => ({\n      ...obj,\n      campaignId: obj?.campaignId ?? parentCampaignId ?? null,\n    }));\n  }\n\n  return [{\n    ...j,\n    campaignId: j?.campaignId ?? parentCampaignId ?? null,\n  }];\n});\n\n// Keep only DMA Region records\nconst dmas = allData.filter(obj => obj?.targetType === 'DMA Region');\n\n// Split canonicalName by commas and put the pieces as TOP-LEVEL fields\nreturn dmas.map(c => {\n  const parts = String(c.canonicalName || '').split(',').map(s => s.trim());\n\n  // Many DMA names look like \"Lubbock, Texas, United States\"\n  // but your earlier examples sometimes include an extra element.\n  // We'll read up to four parts defensively.\n  const [cityOrArea, stateOrCode, stateName, countryName] = parts;\n\n  return {\n    json: {\n      ...c,\n      // include the campaignId from the SAME ROW\n      campaignId: c.campaignId ?? null,\n\n      cityOrArea: cityOrArea || null,\n      stateCode: stateName ? stateOrCode || null : null, // if 4 parts, treat 2nd as code\n      stateName: stateName || stateOrCode || null,       // fallback if only 3 parts\n      countryName: countryName || parts[2] || null\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1872,
+        688
+      ],
+      "id": "REDACTED",
+      "name": "Extract DMA Records"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=REDACTED_GOOGLEADS_ENDPOINT",
+        "authentication": "REDACTED_TOKEN",
+        "nodeCredentialType": "googleAdsOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "developer-token",
+              "value": "REDACTED_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "login-customer-id",
+              "value": "REDACTED_NUMERIC_ID"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"locale\": \"en\",\n  \"countryCode\": \"US\",\n  \"locationNames\": {\n    \"names\": [\"{{ $json.countyName }}\"]\n  }\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2096,
+        400
+      ],
+      "id": "REDACTED",
+      "name": "Fetch City Suggestions for Counties",
+      "credentials": {
+        "googleAdsOAuth2Api": {
+          "id": "REDACTED",
+          "name": "Google Ads account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=REDACTED_GOOGLEADS_ENDPOINT",
+        "authentication": "REDACTED_TOKEN",
+        "nodeCredentialType": "googleAdsOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "developer-token",
+              "value": "REDACTED_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "login-customer-id",
+              "value": "REDACTED_NUMERIC_ID"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"locale\": \"en\",\n  \"countryCode\": \"US\",\n  \"locationNames\": {\n    \"names\": [\"{{ $json.cityOrArea }}\"]\n  }\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2096,
+        688
+      ],
+      "id": "REDACTED",
+      "name": "Fetch City Suggestions for DMAs",
+      "credentials": {
+        "googleAdsOAuth2Api": {
+          "id": "REDACTED",
+          "name": "Google Ads account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=REDACTED_GOOGLEADS_ENDPOINT",
+        "authentication": "REDACTED_TOKEN",
+        "nodeCredentialType": "googleAdsOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "developer-token",
+              "value": "REDACTED_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "login-customer-id",
+              "value": "REDACTED_NUMERIC_ID"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"locale\": \"en\",\n  \"countryCode\": \"US\",\n  \"locationNames\": {\n    \"names\": [\"{{ $json.name }}\"]\n  }\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2544,
+        592
+      ],
+      "id": "REDACTED",
+      "name": "Fetch Sub-City Names for DMA",
+      "credentials": {
+        "googleAdsOAuth2Api": {
+          "id": "REDACTED",
+          "name": "Google Ads account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code node: extract canonical city names and attach DMA + customerId from \"Just DMA\"\n\n// Grab DMA + customerId from the other node (by name)\nconst dmaItems = $items('Extract DMA Records');\nconst dmaId = dmaItems?.[0]?.json?.id ?? null;\nconst customerId = dmaItems?.[0]?.json?.customerId ?? null;\n\nconst items = $input.all();\nconst out = [];\nconst seen = new Set();\n\nfor (const item of items) {\n  const suggestions = item.json?.REDACTED_TOKEN ?? [];\n  for (const s of suggestions) {\n    const gt = s.geoTargetConstant || {};\n    if (gt.targetType === 'City' && gt.canonicalName) {\n      const key = gt.canonicalName;\n      if (!seen.has(key)) {\n        seen.add(key);\n        out.push({\n          json: {\n            dmaId,                               // from \"Just DMA\"\n            customerId,                          // from \"Just DMA\"\n            canonicalName: gt.canonicalName,     // e.g., \"Lubbock,Texas,United States\"\n            id: gt.id,                           // city geo id\n            name: gt.name                        // city short name\n          }\n        });\n      }\n    }\n  }\n}\n\nreturn out;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2768,
+        784
+      ],
+      "id": "REDACTED",
+      "name": "Extract Cities from DMA Suggestions"
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code node: extract full canonical city names from Suggest output\n// Attach DMA id from \"Just DMA\" and campaignId from \"GeoID Name Puller\"\n\n// From \"Just DMA\"\nconst dmaItems = $items('Extract DMA Records');\nconst dmaId = dmaItems?.[0]?.json?.id ?? null;\n\n// From \"GeoID Name Puller\"\nconst geoPull = $('Join Geo ID Data with Campaigns').first();\nconst campaignId = geoPull?.json?.campaignId ?? null;\n\nconst items = $input.all();\nconst out = [];\nconst seen = new Set();\n\nfor (const item of items) {\n  const suggestions = item.json?.REDACTED_TOKEN ?? [];\n  for (const s of suggestions) {\n    const gt = s.geoTargetConstant || {};\n    if (gt.targetType === 'City' && gt.canonicalName) {\n      const key = gt.canonicalName;\n      if (!seen.has(key)) {\n        seen.add(key);\n        out.push({\n          json: {\n            dmaId,                              // from \"Just DMA\"\n            campaignId,                         // from \"GeoID Name Puller\"\n            canonicalName: gt.canonicalName,    // e.g., \"Lubbock,Texas,United States\"\n            id: gt.id,                          // city geo id\n            name: gt.name                       // city short name\n          }\n        });\n      }\n    }\n  }\n}\n\nreturn out;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2768,
+        592
+      ],
+      "id": "REDACTED",
+      "name": "Extract Cities from DMA/County Combined"
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code node: extract cities + attach campaignId from \"Just County\"\n\n// Pull campaignId from the other node by name\nconst countyFirst = $('Extract County Records').first();\nconst REDACTED_TOKEN = countyFirst?.json?.campaignId ?? null;\n\n// Get all input items\nconst items = $input.all();\n\nconst out = [];\nconst seen = new Set();\n\nfor (const item of items) {\n  const suggestions = item.json?.REDACTED_TOKEN ?? [];\n  for (const s of suggestions) {\n    const gt = s.geoTargetConstant || {};\n    if (gt.targetType === 'City' && gt.canonicalName) {\n      const key = gt.canonicalName;\n      if (!seen.has(key)) {\n        seen.add(key);\n        out.push({\n          json: {\n            campaignId: REDACTED_TOKEN || item.json?.campaignId || null, // prefer Just County\n            id: gt.id,                      // city geo id\n            name: gt.name,                  // city display name\n            canonicalName: gt.canonicalName, // e.g. \"Marietta,Georgia,United States\"\n            countryCode: gt.countryCode,\n            targetType: gt.targetType\n          }\n        });\n      }\n    }\n  }\n}\n\nreturn out;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        400
+      ],
+      "id": "REDACTED",
+      "name": "Extract Cities from County Suggestions"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Mode: Run Once for All Items\n\nconst data = $input.all().map(i => i.json);\n\n// strip emojis / variation selectors\nconst stripEmoji = s =>\n  String(s ?? '').replace(/\\p{Extended_Pictographic}|\\uFE0F|\\u200D/gu, '').trim();\n\n// tidy a label: remove \"0 :\", extra comma spacing, trim\nconst tidy = s => String(s ?? '')\n  .replace(/^\\s*\\d+\\s*:\\s*/, '') // kill leading \"0 :\", \"12 :\", etc.\n  .replace(/\\s+,/g, ',')\n  .replace(/,\\s+/g, ', ')\n  .trim();\n\n// normalize targeting to array<string>\nconst toArray = t => {\n  if (t == null) return [];\n  if (Array.isArray(t)) return t.map(String);\n  if (typeof t === 'object') {\n    return Object.keys(t).sort((a,b)=>Number(a)-Number(b)).map(k => String(t[k]));\n  }\n  return [String(t)];\n};\n\nconst firstCampaignId = String($input.first()?.json?.campaignId ?? '').trim();\nconst byCampaign = new Map();\n\nfor (const row of data) {\n  // Use campaignId on the row; if missing, fall back to first item's campaignId\n  const campaignId = String(row.campaignId ?? row.campaignID ?? firstCampaignId ?? '').trim();\n  if (!campaignId) continue;\n\n  const targetingArr = toArray(row.targeting);\n\n  // keep ONLY lines that start with \"City:\" (from your pre-clean step)\n  const cities = targetingArr\n    .map(stripEmoji)\n    .filter(t => /^City:\\s*/i.test(t))\n    .map(t => tidy(t.replace(/^City:\\s*/i, ''))); // remove \"City:\" and tidy\n\n  if (cities.length === 0) continue;\n\n  if (!byCampaign.has(campaignId)) byCampaign.set(campaignId, new Set());\n  const set = byCampaign.get(campaignId);\n  for (const c of cities) set.add(c);\n}\n\n// ---- FLATTEN OUTPUT ----\n// Emit one item per city (no grouped array, no numbers)\nconst out = [];\nfor (const [campaignId, set] of byCampaign.entries()) {\n  for (const city of Array.from(set)) {\n    out.push({\n      json: {\n        targeting: tidy(city), // ensure no \"0 :\" etc.\n        campaignId\n      }\n    });\n  }\n}\n\n// Optional: sort by targeting for a cleaner table\n// out.sort((a,b) => a.json.targeting.localeCompare(b.json.targeting));\n\nreturn out;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        208
+      ],
+      "id": "REDACTED",
+      "name": "Filter City-Level Targets"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pre-clean targeting: strip emojis; prefix \"City: \" for non-radius/non-county.\n// Keeps input shape (campaignId, customerId, targeting[]).\n\nconst stripEmoji = s =>\n  String(s ?? '').replace(/\\p{Extended_Pictographic}|\\uFE0F|\\u200D/gu, '').trim();\n\nconst toArray = t => {\n  if (t == null) return [];\n  if (Array.isArray(t)) return t.map(String);\n  if (typeof t === 'object') {\n    // handle {\"0\":\"...\", \"1\":\"...\"}\n    return Object.keys(t).sort((a,b)=>Number(a)-Number(b)).map(k => String(t[k]));\n  }\n  return [String(t)];\n};\n\n// Tests after stripping emojis\nconst isRadius = s => /^Radius\\s*:/i.test(s);\nconst isCounty = s => /\\bCounty\\b/i.test(s);\n\nconst out = [];\n\nfor (const item of $input.all()) {\n  const j = { ...(item.json || {}) };\n\n  const tgt = toArray(j.targeting).map(raw => {\n    const cleaned = stripEmoji(raw)\n      .replace(/\\s+,/g, ',')   // tidy spaces before commas\n      .replace(/,\\s+/g, ', ')  // single space after commas\n      .trim();\n\n    if (!cleaned) return cleaned;\n\n    if (isRadius(cleaned) || isCounty(cleaned)) {\n      // leave radius/county lines untouched (but emoji-free/tidied)\n      return cleaned;\n    }\n\n    // prefix \"City: \" if not already present\n    return cleaned.startsWith('City: ') ? cleaned : `City: ${cleaned}`;\n  });\n\n  j.targeting = tgt;\n\n  out.push({ json: j });\n}\n\nreturn out;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2096,
+        208
+      ],
+      "id": "REDACTED",
+      "name": "Normalize Targeting Text (Pre-clean)"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "REDACTED",
+              "name": "campaignId",
+              "value": "={{ $json.campaignId }}",
+              "type": "string"
+            },
+            {
+              "id": "REDACTED",
+              "name": "targeting",
+              "value": "={{ $json.targeting }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2544,
+        208
+      ],
+      "id": "REDACTED",
+      "name": "Prepare City Output"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "REDACTED",
+              "name": "campaignId",
+              "value": "={{ $json.campaignId }}",
+              "type": "string"
+            },
+            {
+              "id": "REDACTED",
+              "name": "targeting",
+              "value": "={{ $json.canonicalName }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2544,
+        400
+      ],
+      "id": "REDACTED",
+      "name": "Prepare City From County Output"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "REDACTED",
+              "name": "targeting",
+              "value": "={{ $json.canonicalName }}",
+              "type": "string"
+            },
+            {
+              "id": "REDACTED",
+              "name": "campaignId",
+              "value": "={{ $json.campaignId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2992,
+        592
+      ],
+      "id": "REDACTED",
+      "name": "Prepare City Form County Within DMA Output"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "REDACTED",
+              "name": "campaignId",
+              "value": "={{ $('Extract DMA Records').item.json.campaignId }}",
+              "type": "string"
+            },
+            {
+              "id": "REDACTED",
+              "name": "targeting",
+              "value": "={{ $json.canonicalName }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2992,
+        784
+      ],
+      "id": "REDACTED",
+      "name": "Prepare City Form DMA Output"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "REDACTED",
+              "name": "radius_mi",
+              "value": "={{ $json.radius_mi }}",
+              "type": "number"
+            },
+            {
+              "id": "REDACTED",
+              "name": "campaignId",
+              "value": "={{ $json.campaignId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2544,
+        1152
+      ],
+      "id": "REDACTED",
+      "name": "Prepare Radius Ouput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "REDACTED",
+              "name": "Campaign ID Where Ads",
+              "value": "={{ $json['Campaign ID'] }}",
+              "type": "number"
+            },
+            {
+              "id": "REDACTED",
+              "name": "City (User location)",
+              "value": "={{ $json['City (User location)'] }}",
+              "type": "string"
+            },
+            {
+              "id": "REDACTED",
+              "name": "Conversions",
+              "value": "={{ $json.Conversions }}",
+              "type": "number"
+            },
+            {
+              "id": "REDACTED",
+              "name": "Currency code",
+              "value": "={{ $json['Currency code'] }}",
+              "type": "string"
+            },
+            {
+              "id": "REDACTED",
+              "name": "Cost",
+              "value": "={{ $json.Cost }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3792,
+        1344
+      ],
+      "id": "REDACTED",
+      "name": "Prepare Columns for Sheet Output"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "fieldsToMatchString": "campaignId, targeting",
+        "joinMode": "keepEverything",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        2768,
+        304
+      ],
+      "id": "REDACTED",
+      "name": "Merge City and County City"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "fieldsToMatchString": "campaignId, targeting",
+        "joinMode": "keepEverything",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        3280,
+        688
+      ],
+      "id": "REDACTED",
+      "name": "Merge DMA Citys"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "fieldsToMatchString": "campaignId, targeting",
+        "joinMode": "keepEverything",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        3568,
+        496
+      ],
+      "id": "REDACTED",
+      "name": "DMA, County, City Merge"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "fieldsToMatchString": "campaignId, targeting",
+        "joinMode": "keepEverything",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        3792,
+        672
+      ],
+      "id": "REDACTED",
+      "name": "Merge All Targeted Cities"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        4240,
+        800
+      ],
+      "id": "REDACTED",
+      "name": "Merge Targeted City's and City's where ads were shown"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Consolidate all rows into one per campaignId with merged/deduped targeting[]\n\nconst rows = $input.all().map(i => i.json);\n\n// helpers\nconst toArray = v => {\n  if (v == null) return [];\n  if (Array.isArray(v)) return v.map(String);\n  if (typeof v === 'object') {\n    // handle {\"0\":\"...\", \"1\":\"...\"} style\n    return Object.keys(v).sort((a,b)=>Number(a)-Number(b)).map(k => String(v[k]));\n  }\n  return [String(v)];\n};\n\nconst tidy = s => String(s ?? '')\n  .replace(/\\s+,/g, ',')   // no space before commas\n  .replace(/,\\s+/g, ', ')  // single space after commas\n  .trim();\n\nconst byCampaign = new Map(); // campaignId -> Set(targeting)\n\nfor (const r of rows) {\n  // Prefer campaignId; fall back to customerId if campaignId is missing\n  const campaignId = String(r.campaignId ?? r.campaignID ?? r.customerId ?? '').trim();\n  if (!campaignId) continue;\n\n  const values = toArray(r.targeting).map(tidy).filter(Boolean);\n  if (values.length === 0) continue;\n\n  if (!byCampaign.has(campaignId)) byCampaign.set(campaignId, new Set());\n  const set = byCampaign.get(campaignId);\n  for (const v of values) set.add(v);\n}\n\n// build output (sorted optional)\nreturn Array.from(byCampaign.entries())\n  .filter(([, set]) => set.size > 0)\n  .map(([campaignId, set]) => ({\n    json: {\n      campaignId,\n      targeting: Array.from(set)           // or: Array.from(set).sort()\n      // If you prefer a different field name: targetingCity: Array.from(set)\n    }\n  }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4016,
+        672
+      ],
+      "id": "REDACTED",
+      "name": "Aggregate All Targeted Cities by Campaign"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Consolidate: one row per \"Campaign ID Where Ads\" with cities[]\n// Input rows look like: { \"Campaign ID Where Ads\": REDACTED_NUMERIC_ID, \"City (User location)\": \"Burlington\" }\n\nconst rows = $input.all().map(i => i.json);\n\n// helpers\nconst getId = j => {\n  const v = j['Campaign ID Where Ads'] ?? j.campaignId ?? j['campaignId'] ?? null;\n  if (v == null) return '';\n  return String(v).trim();\n};\nconst cleanCity = s => String(s ?? '')\n  .replace(/\\s+/g, ' ')\n  .replace(/\\s+,/g, ',')\n  .replace(/,\\s+/g, ', ')\n  .trim();\n\n// optional: make case-insensitive dedupe but keep pretty casing\nconst toKey = s => s.toLowerCase();\n\nconst byId = new Map();            // id -> Map(cityKey -> prettyCity)\n\nfor (const r of rows) {\n  const id = getId(r);\n  const rawCity = r['City (User location)'] ?? r.city ?? r['City'] ?? null;\n  if (!id || !rawCity) continue;\n\n  const city = cleanCity(rawCity);\n  if (!city) continue;\n\n  if (!byId.has(id)) byId.set(id, new Map());\n  const cityMap = byId.get(id);\n  const key = toKey(city);\n  if (!cityMap.has(key)) cityMap.set(key, city);\n}\n\n// build output\nreturn Array.from(byId.entries()).map(([campaignId, cityMap]) => ({\n  json: {\n    campaignId,\n    cities: Array.from(cityMap.values()).sort(), // remove .sort() if you want insertion order\n    cityCount: cityMap.size\n  }\n}));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4016,
+        1344
+      ],
+      "id": "REDACTED",
+      "name": "Aggregate Actual Served Locations"
+    },
+    {
+      "parameters": {
+        "jsCode": "// === helpers to safely read items ===\nfunction safeItems(nodeName) {\n  try {\n    const arr = $items(nodeName);\n    return Array.isArray(arr) ? arr.map(i => i.json) : [];\n  } catch {\n    return [];\n  }\n}\n\nlet whenWhereItems = safeItems('Total When + Where Ads Shown');\nlet targetedItems  = safeItems('Total Targeted citys');\n\n// Fallback: use incoming inputs if needed\nif (whenWhereItems.length === 0 || targetedItems.length === 0) {\n  const ins = $input.all();\n  const flat = ins.flatMap(s => s.json);\n  const ww = flat.filter(r => Array.isArray(r?.cities) || typeof r?.cities === 'object');\n  const tg = flat.filter(r => Array.isArray(r?.targeting) || typeof r?.targeting === 'object');\n  if (whenWhereItems.length === 0 && ww.length) whenWhereItems = ww;\n  if (targetedItems.length === 0 && tg.length) targetedItems = tg;\n}\n\n// --- utilities ---\nconst toArr = v => Array.isArray(v) ? v.map(String)\n  : v == null ? []\n  : typeof v === 'object'\n    ? Object.keys(v).sort((a,b)=>Number(a)-Number(b)).map(k => String(v[k]))\n    : [String(v)];\n\nconst tidy = s => String(s ?? '')\n  .replace(/\\s+,/g, ',')\n  .replace(/,\\s+/g, ', ')\n  .trim();\n\nfunction normalizePlace(s) {\n  return tidy(s);\n}\n\n// key by just the city name (first chunk before the first comma)\nfunction cityKey(s) {\n  const t = normalizePlace(s);\n  const first = t.split(',')[0].trim();\n  return first.toLowerCase();\n}\n\n// --- index inputs ---\n// shown: campaignId -> Map(cityKey -> prettyShown)\nconst whenMap = new Map();\nfor (const r of whenWhereItems) {\n  const cid = String(r.campaignid ?? r.campaignId ?? '').trim();\n  if (!cid) continue;\n  const cityMap = whenMap.get(cid) ?? new Map();\n  for (const c of toArr(r.cities)) {\n    const pretty = normalizePlace(c);\n    if (!pretty) continue;\n    cityMap.set(cityKey(pretty), pretty); // key by city-only\n  }\n  whenMap.set(cid, cityMap);\n}\n\n// targeted: campaignId -> Set(cityKey)\nconst targMap = new Map();\nfor (const r of targetedItems) {\n  const cid = String(r.campaignId ?? r.campaignid ?? '').trim();\n  if (!cid) continue;\n  const set = targMap.get(cid) ?? new Set();\n  for (const c of toArr(r.targeting)) {\n    const pretty = normalizePlace(c);\n    if (!pretty) continue;\n    set.add(cityKey(pretty));\n  }\n  targMap.set(cid, set);\n}\n\n// --- build output ---\nconst out = [];\nfor (const [cid, shownCityMap] of whenMap.entries()) {\n  const targetedSet = targMap.get(cid) ?? new Set();\n  const outside = [];\n\n  for (const [ckey, pretty] of shownCityMap.entries()) {\n    if (!targetedSet.has(ckey)) {\n      outside.push(pretty);\n    }\n  }\n\n  out.push({\n    json: {\n      campaignId: cid,\n      outsideCities: outside.sort()\n    }\n  });\n}\n\nreturn out;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4464,
+        800
+      ],
+      "id": "REDACTED",
+      "name": "Compare Targeted vs Actual Cities"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": "REDACTED",
+        "sheetName": {
+          "__rl": true,
+          "value": 1394529743,
+          "mode": "list",
+          "cachedResultName": "REDACTED",
+          "cachedResultUrl": "REDACTED"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "REDACTED",
+              "displayName": "campaignId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "REDACTED",
+              "displayName": "outsideCities",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        4688,
+        800
+      ],
+      "id": "REDACTED",
+      "name": "Write Mismatched Results to Sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REDACTED",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Inputs\nLatitude: {{ $json.lat }}\nLongitude: {{ $json.lng }}\nRadius (miles): {{ $json.radius_mi }}\nCampaign ID: {{ $json.campaignId }}\n\nTask\nReturn all places of type city/locality/town within the circle centered at (lat,lng) with radius radius_mi miles as JSON.\n\nMethod\n1) Build a bounding box around (lat,lng) using radius_mi.\n2) Query a cities dataset (GeoNames/Places) for locality/city/town in that box.\n3) Compute Haversine distance; keep items with distance_mi ≤ radius_mi.\n4) Normalize names, de-duplicate, round distance_mi to 1 decimal, sort ascending.\n\nOutput (JSON array only; no code fences/backticks/prose)\n[\n  {\n    \"campaignId\": \"{{ $json.campaignId }}\",\n    \"city\": \"string\",\n    \"state_or_region\": \"string\",\n    \"country\": \"string\",\n    \"lat\": number,\n    \"lng\": number,\n    \"distance_mi\": number,\n    \"place_id\": \"string\"\n  }\n]\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        3216,
+        1056
+      ],
+      "id": "REDACTED",
+      "name": "AI Radius City Resolver (Fallback)"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * INPUT (each item):\n *   { json: { output: \"<stringified JSON array or ```json ... ```>\" } }\n *\n * OUTPUT (one item per row):\n *   { json: { campaignid: \"REDACTED_NUMERIC_ID\", targeting: \"Charlotte,North Carolina,United States\" } }\n */\n\nconst US_STATES = {\n  AL:\"Alabama\", AK:\"Alaska\", AZ:\"Arizona\", AR:\"Arkansas\", CA:\"California\", CO:\"Colorado\",\n  CT:\"Connecticut\", DE:\"Delaware\", FL:\"Florida\", GA:\"Georgia\", HI:\"Hawaii\", ID:\"Idaho\",\n  IL:\"Illinois\", IN:\"Indiana\", IA:\"Iowa\", KS:\"Kansas\", KY:\"Kentucky\", LA:\"Louisiana\",\n  ME:\"Maine\", MD:\"Maryland\", MA:\"Massachusetts\", MI:\"Michigan\", MN:\"Minnesota\",\n  MS:\"Mississippi\", MO:\"Missouri\", MT:\"Montana\", NE:\"Nebraska\", NV:\"Nevada\",\n  NH:\"New Hampshire\", NJ:\"New Jersey\", NM:\"New Mexico\", NY:\"New York\",\n  NC:\"North Carolina\", ND:\"North Dakota\", OH:\"Ohio\", OK:\"Oklahoma\", OR:\"Oregon\",\n  PA:\"Pennsylvania\", RI:\"Rhode Island\", SC:\"South Carolina\", SD:\"South Dakota\",\n  TN:\"Tennessee\", TX:\"Texas\", UT:\"Utah\", VT:\"Vermont\", VA:\"Virginia\",\n  WA:\"Washington\", WV:\"West Virginia\", WI:\"Wisconsin\", WY:\"Wyoming\", DC:\"District of Columbia\"\n};\n\nconst expandState = s => {\n  if (!s) return \"\";\n  const key = String(s).trim();\n  const up = key.toUpperCase();\n  return US_STATES[up] || key;\n};\nconst expandCountry = c => {\n  if (!c) return \"\";\n  const t = String(c).trim();\n  const u = t.toUpperCase();\n  return (u === \"US\" || u === \"USA\" || u === \"UNITED STATES OF AMERICA\") ? \"United States\" : t;\n};\n\nfunction stripCodeFences(s=\"\") {\n  return String(s).trim()\n    .replace(/^```(?:json)?\\s*/i, \"\")\n    .replace(/```$/i, \"\")\n    .trim();\n}\nfunction parseArrayFromAny(s) {\n  if (!s) return [];\n  const body = stripCodeFences(s);\n  try {\n    const v = JSON.parse(body);\n    return Array.isArray(v) ? v : [];\n  } catch(e) {\n    const m = body.match(/\\[[\\s\\S]*\\]/);\n    if (m) {\n      try {\n        const v = JSON.parse(m[0]);\n        return Array.isArray(v) ? v : [];\n      } catch(_) {}\n    }\n    return [];\n  }\n}\n\nconst items = $input.all();\nconst rowsRaw = [];\n\n// The AI Agent often emits a single string in json.output\nfor (const it of items) {\n  const j = it.json || {};\n  if (Array.isArray(j)) { rowsRaw.push(...j); continue; }\n  if (Array.isArray(j.output)) { rowsRaw.push(...j.output); continue; }\n  if (typeof j.output === \"string\") {\n    rowsRaw.push(...parseArrayFromAny(j.output));\n  }\n}\n\n// Now we have an array like [{campaignId, city, state_or_region, country, ...}, ...]\nconst outMap = new Map();\n\nfor (const r of rowsRaw) {\n  if (!r || typeof r !== \"object\") continue;\n  const campaignId = String(r.campaignId ?? \"\").trim();\n  const city = String(r.city ?? \"\").trim();\n  const state = expandState(r.state_or_region ?? r.state ?? \"\");\n  const country = expandCountry(r.country ?? \"\");\n  if (!campaignId || !city) continue;\n\n  const targeting = [city, state, country].filter(Boolean).join(\",\");\n  const key = `${campaignId}|${targeting}`.toLowerCase();\n  if (!outMap.has(key)) outMap.set(key, { campaignId: campaignId, targeting });\n}\n\n// Sort by campaignId then targeting\nconst out = Array.from(outMap.values()).sort((a,b)=>{\n  if (a.campaignId !== b.campaignId) return a.campaignId.localeCompare(b.campaignId);\n  return a.targeting.localeCompare(b.targeting);\n});\n\n// If nothing parsed, return a stub so n8n doesn’t halt silently\nif (out.length === 0) {\n  return [{ json: { note: \"No rows parsed from AI Agent output\", sampleOfInput: items[0]?.json?.output ?? null } }];\n}\n\nreturn out.map(r => ({ json: r }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3568,
+        1056
+      ],
+      "id": "REDACTED",
+      "name": "Parse AI Agent JSON Output"
+    },
+    {
+      "parameters": {
+        "jsCode": "// n8n Code node: drop ZERO_RESULTS & null coords, and add miles→meters field\n\nconst items = $input.all();\n\nconst filtered = items.filter(({ json }) =>\n  (json?.status || '').toUpperCase() !== 'ZERO_RESULTS' &&\n  json?.lat !== null &&\n  json?.lng !== null\n);\n\nreturn filtered.map(({ json }) => {\n  const mi = Number(json?.radius_mi);\n  const meters = Number.isFinite(mi) ? Math.round(mi * 1609.34) : null; // meters\n\n  return {\n    json: {\n      ...json,\n      radius_meters: meters, // new field\n    },\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2992,
+        1056
+      ],
+      "id": "REDACTED",
+      "name": "Filter Valid Radius Geocode Results"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build an ordered/keyed lookup from \"Only Targeted Radius\"\nconst priorItems = $items(\"Extract Radius Targeting Details\") || [];\n\nconst ordered = priorItems.map((it, idx) => ({\n  idx,\n  addressIndex: it.json?.addressIndex ?? idx\n}));\n\n// Quick map by addressIndex for precise pairing when available\nconst byAddressIndex = new Map();\nfor (const r of ordered) byAddressIndex.set(r.addressIndex, r);\n\nconst inputs = $input.all();\nconst out = [];\n\nfor (let i = 0; i < inputs.length; i++) {\n  const it = inputs[i];\n  const body = it.json;\n\n  // Determine this item's pairing key\n  const keyFromSelf = body?.addressIndex;\n  const keyFromPaired =\n    (it.pairedItem && typeof it.pairedItem.item === 'number')\n      ? it.pairedItem.item\n      : undefined;\n  const pairingKey = (keyFromSelf ?? keyFromPaired ?? i);\n\n  // Find the corresponding record from \"Only Targeted Radius\"\n  const prior =\n    byAddressIndex.get(pairingKey)   // explicit addressIndex match\n    || ordered[i]                    // fallback: same array order\n    || {};                           // last resort\n\n  const res = (body && Array.isArray(body.results) && body.results[0]) || null;\n\n  let lat = null, lng = null, formatted = null, placeId = null,\n      locationType = null, status = body?.status || 'UNKNOWN_STATUS';\n\n  if (res) {\n    const g = res.geometry || {};\n    lat = g.location?.lat ?? null;\n    lng = g.location?.lng ?? null;\n\n    // Fallback: viewport center if location missing\n    if ((lat == null || lng == null) && g.viewport) {\n      const ne = g.viewport.northeast, sw = g.viewport.southwest;\n      if (ne && sw) {\n        lat = (ne.lat + sw.lat) / 2;\n        lng = (ne.lng + sw.lng) / 2;\n      }\n    }\n\n    formatted = res.formatted_address || null;\n    placeId = res.place_id || null;\n    locationType = g.location_type || null;\n    status = body.status || 'OK';\n  }\n\n  out.push({\n    json: {\n      formattedAddress: formatted,\n      placeId,\n      lat,\n      lng,\n      locationType,\n      status\n    }\n  });\n}\n\nreturn out;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2544,
+        960
+      ],
+      "id": "REDACTED",
+      "name": "Format Geocode Coordinates"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.all().map(i => i.json);\nconst out = [];\n\nfunction toNum(x){ const n = Number(x); return Number.isFinite(n) ? n : null; }\n\nfor (const campaign of input) {\n  const lines = Array.isArray(campaign.targeting) ? campaign.targeting : [campaign.targeting];\n  let addressIndex = 0;\n\n  for (const raw of lines) {\n    if (!raw) continue;\n\n    // Matches: \"📏 Radius: 23mi around Battle Creek, MI\"\n    //          \"Radius: 8.5 miles around Clayton, Missouri\"\n    //          \"Radius: 30km around Paris, France\"\n    const m = String(raw).match(/^\\s*(?:📏\\s*)?Radius:\\s*([\\d.]+)\\s*(mi|miles?|km)\\b.*?\\baround\\s+(.+)$/i);\n    if (!m) continue;\n\n    const num = toNum(m[1]);\n    if (num == null) continue;\n\n    const unit = m[2];\n    const addressRaw = m[3].trim();\n    const radiusMi = /km/i.test(unit) ? num * 0.621371 : num;\n\n    out.push({\n      json: {\n        campaignId: campaign.campaignId,\n        customerId: campaign.customerId,\n        addressRaw,\n        addressEncoded: encodeURIComponent(addressRaw),\n        addressIndex,\n        radius_mi: Number(radiusMi.toFixed(3)),\n      }\n    });\n\n    addressIndex += 1;\n  }\n}\n\nreturn out;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2096,
+        1056
+      ],
+      "id": "REDACTED",
+      "name": "Extract Radius Targeting Details"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When + where ads shown puller": {
+      "main": [
+        [
+          {
+            "node": "Prepare Columns for Sheet Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "County From DMA": {
+      "main": [
+        [
+          {
+            "node": "Fetch Sub-City Names for DMA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sub County City1": {
+      "main": [
+        [
+          {
+            "node": "Format Geocode Coordinates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge2": {
+      "main": [
+        [
+          {
+            "node": "Filter Valid Radius Geocode Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Radius City Resolver (Fallback)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Run Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch Campaign ID List (Sheet)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "When + where ads shown puller",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Campaign ID List (Sheet)": {
+      "main": [
+        [
+          {
+            "node": "Fetch Campaign Targeting Criteria",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Campaign Targeting Criteria": {
+      "main": [
+        [
+          {
+            "node": "Group Targeting Criteria by Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Group Targeting Criteria by Campaign": {
+      "main": [
+        [
+          {
+            "node": "Extract Geo IDs (Location + Radius)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Extract Radius Targeting Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Geo IDs (Location + Radius)": {
+      "main": [
+        [
+          {
+            "node": "Fetch GeoTarget Details (Ads API)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge Location Data Streams",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Fetch GeoTarget Details (Ads API)": {
+      "main": [
+        [
+          {
+            "node": "Merge Location Data Streams",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Location Data Streams": {
+      "main": [
+        [
+          {
+            "node": "Format Canonical Location Names",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Canonical Location Names": {
+      "main": [
+        [
+          {
+            "node": "Combine Radius + Location Targets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Radius Targeting Info": {
+      "main": [
+        [
+          {
+            "node": "Combine Radius + Location Targets",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Combine Radius + Location Targets": {
+      "main": [
+        [
+          {
+            "node": "Format Unified Targeting Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Unified Targeting Summary": {
+      "main": [
+        [
+          {
+            "node": "Filter County-Level Targets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Extract Radius Targeting Details",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Normalize Targeting Text (Pre-clean)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter County-Level Targets": {
+      "main": [
+        [
+          {
+            "node": "Map County Targets to Geo IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map County Targets to Geo IDs": {
+      "main": [
+        [
+          {
+            "node": "Fetch Sub-Cities Within County",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Sub-Cities Within County": {
+      "main": [
+        [
+          {
+            "node": "Join Geo ID Data with Campaigns",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Join Geo ID Data with Campaigns": {
+      "main": [
+        [
+          {
+            "node": "Extract County Records",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Extract DMA Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract County Records": {
+      "main": [
+        [
+          {
+            "node": "Fetch City Suggestions for Counties",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract DMA Records": {
+      "main": [
+        [
+          {
+            "node": "Fetch City Suggestions for DMAs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch City Suggestions for Counties": {
+      "main": [
+        [
+          {
+            "node": "Extract Cities from County Suggestions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch City Suggestions for DMAs": {
+      "main": [
+        [
+          {
+            "node": "Extract Cities from DMA Suggestions",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "County From DMA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Sub-City Names for DMA": {
+      "main": [
+        [
+          {
+            "node": "Extract Cities from DMA/County Combined",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Cities from DMA Suggestions": {
+      "main": [
+        [
+          {
+            "node": "Prepare City Form DMA Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Cities from DMA/County Combined": {
+      "main": [
+        [
+          {
+            "node": "Prepare City Form County Within DMA Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Cities from County Suggestions": {
+      "main": [
+        [
+          {
+            "node": "Prepare City From County Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter City-Level Targets": {
+      "main": [
+        [
+          {
+            "node": "Prepare City Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Targeting Text (Pre-clean)": {
+      "main": [
+        [
+          {
+            "node": "Filter City-Level Targets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare City Output": {
+      "main": [
+        [
+          {
+            "node": "Merge City and County City",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare City From County Output": {
+      "main": [
+        [
+          {
+            "node": "Merge City and County City",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Prepare City Form County Within DMA Output": {
+      "main": [
+        [
+          {
+            "node": "Merge DMA Citys",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare City Form DMA Output": {
+      "main": [
+        [
+          {
+            "node": "Merge DMA Citys",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Prepare Radius Ouput": {
+      "main": [
+        [
+          {
+            "node": "Merge2",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Prepare Columns for Sheet Output": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Actual Served Locations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge City and County City": {
+      "main": [
+        [
+          {
+            "node": "DMA, County, City Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge DMA Citys": {
+      "main": [
+        [
+          {
+            "node": "DMA, County, City Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "DMA, County, City Merge": {
+      "main": [
+        [
+          {
+            "node": "Merge All Targeted Cities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge All Targeted Cities": {
+      "main": [
+        [
+          {
+            "node": "Aggregate All Targeted Cities by Campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Targeted City's and City's where ads were shown": {
+      "main": [
+        [
+          {
+            "node": "Compare Targeted vs Actual Cities",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate All Targeted Cities by Campaign": {
+      "main": [
+        [
+          {
+            "node": "Merge Targeted City's and City's where ads were shown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Actual Served Locations": {
+      "main": [
+        [
+          {
+            "node": "Merge Targeted City's and City's where ads were shown",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Compare Targeted vs Actual Cities": {
+      "main": [
+        [
+          {
+            "node": "Write Mismatched Results to Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Mismatched Results to Sheet": {
+      "main": [
+        []
+      ]
+    },
+    "AI Radius City Resolver (Fallback)": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Agent JSON Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Agent JSON Output": {
+      "main": [
+        [
+          {
+            "node": "Merge All Targeted Cities",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Filter Valid Radius Geocode Results": {
+      "main": [
+        [
+          {
+            "node": "AI Radius City Resolver (Fallback)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Geocode Coordinates": {
+      "main": [
+        [
+          {
+            "node": "Merge2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Radius Targeting Details": {
+      "main": [
+        [
+          {
+            "node": "Sub County City1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare Radius Ouput",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "REDACTED",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "REDACTED"
+  },
+  "id": "REDACTED",
+  "tags": []
+}
